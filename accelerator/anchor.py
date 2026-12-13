@@ -1,40 +1,38 @@
-"""Anchor functions for the Common Good Accelerator.
-
-Per project.md the anchoring function f must be a hard external constraint
-(data, oracle, rules) — never a self-evaluation. ``anchor_function`` below is
-a placeholder kept for scaffolding and tests only; real deployments must
-inject an external anchor such as ``external_file_anchor``.
-"""
+"""Demo and external anchors for the Common Good Accelerator."""
 
 import json
 from pathlib import Path
 
 
-def anchor_function(state: dict) -> float:
-    """PLACEHOLDER anchor: error = distance from 1.0 using the state's own score.
+class MeasurementPending(Exception):
+    """The oracle still reports a previous iteration."""
 
-    Self-referential: the loop converges regardless of external reality.
-    Replace with a real anchor (see ``external_file_anchor``) for production.
-    """
-    score = float(state.get("score", 0.0))
-    bounded_score = min(1.0, max(0.0, score))
-    return 1.0 - bounded_score
+
+def anchor_function(state: dict) -> float:
+    """Demo only. Derive error from the optimizer's own value."""
+    value = float(state["value"])
+    return 1.0 - min(1.0, max(0.0, value))
 
 
 def external_file_anchor(path: Path):
-    """Return an anchor that reads the measured score from an external file.
-
-    The file is owned by an external process (oracle, data, rules) and must
-    contain JSON of the form ``{"score": <float>}``. It fails loudly when the
-    anchor signal is missing instead of falling back to self-evaluation.
-    """
+    """Read one external measurement for the current iteration."""
     path = Path(path)
 
     def anchor(state: dict) -> float:
         data = json.loads(path.read_text(encoding="utf-8"))
-        score = float(data["score"])
-        bounded_score = min(1.0, max(0.0, score))
-        return 1.0 - bounded_score
+        if not isinstance(data, dict):
+            raise ValueError("Expected an oracle JSON object")
+        iteration = data.get("iteration")
+        if type(iteration) is not int or iteration < 0:
+            raise ValueError("Oracle iteration must be a non-negative integer")
+        score = data.get("score")
+        # A closed interval rejects infinities and NaN. Exclude bool explicitly.
+        if type(score) not in (int, float) or not 0 <= score <= 1:
+            raise ValueError("Oracle score must be a finite number in [0, 1]")
+        if iteration < state["iteration"]:
+            raise MeasurementPending(f"Awaiting oracle iteration {state['iteration']}")
+        if iteration > state["iteration"]:
+            raise ValueError("Oracle iteration is ahead of the current state")
+        return 1.0 - score
 
     return anchor
-

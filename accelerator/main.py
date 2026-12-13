@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from .anchor import anchor_function, external_file_anchor
+from .anchor import MeasurementPending, anchor_function, external_file_anchor
 from .operator import operator
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -16,18 +17,24 @@ RUNLOG_FILE = BASE_DIR / "RUNLOG.md"
 
 def load_state(path: Path = STATE_FILE) -> dict:
     if not path.exists():
-        return {"score": 0.2, "iteration": 0}
-    return json.loads(path.read_text(encoding="utf-8"))
+        return {"value": 0.2, "iteration": 0}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if "score" in state:
+        state.setdefault("value", state.pop("score"))
+    if type(state.get("iteration")) is not int or state["iteration"] < 0:
+        raise ValueError("Invalid state iteration")
+    return state
 
 
 def save_state(state: dict, path: Path = STATE_FILE) -> None:
     path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
 
-def log(state: dict, error: float, path: Path = RUNLOG_FILE) -> None:
+def log(state: dict, error: float, result: dict, path: Path = RUNLOG_FILE) -> None:
     with path.open("a", encoding="utf-8") as file:
         file.write(
-            f"Iteration {state['iteration']} | Score={state['score']:.4f} | Error={error:.4f}\n"
+            f"Iteration {state['iteration']} | Error={error:.4f} "
+            f"-> Iteration {result['iteration']} | Value={result['value']:.4f}\n"
         )
 
 
@@ -36,12 +43,7 @@ def step(
     runlog_path: Path = RUNLOG_FILE,
     anchor=anchor_function,
 ) -> dict:
-    state = load_state(state_path)
-    error = anchor(state)
-    new_state = operator(state, error)
-    save_state(new_state, state_path)
-    log(new_state, error, runlog_path)
-    return new_state
+    return run(1, state_path, runlog_path, anchor)
 
 
 def run(
@@ -53,9 +55,10 @@ def run(
     state = load_state(state_path)
     for _ in range(iterations):
         error = anchor(state)
-        state = operator(state, error)
-        save_state(state, state_path)
-        log(state, error, runlog_path)
+        result = operator(state, error)
+        save_state(result, state_path)
+        log(state, error, result, runlog_path)
+        state = result
     return state
 
 
@@ -67,7 +70,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=None,
         help=(
-            "JSON file owned by an external process, e.g. {\"score\": 0.7}. "
+            "JSON file owned by an external process, e.g. {\"iteration\": 0, \"score\": 0.7}. "
             "Without it the placeholder self-referential anchor is used."
         ),
     )
@@ -79,5 +82,11 @@ if __name__ == "__main__":
     anchor = (
         external_file_anchor(args.anchor_file) if args.anchor_file else anchor_function
     )
-    final_state = run(args.iterations, anchor=anchor)
+    try:
+        final_state = run(args.iterations, anchor=anchor)
+    except MeasurementPending as exc:
+        print(exc, file=sys.stderr)
+        final_state = load_state()
+    except (OSError, ValueError) as exc:
+        sys.exit(f"Cannot advance: {exc}")
     print(json.dumps(final_state, indent=2))
