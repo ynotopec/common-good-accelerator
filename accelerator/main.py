@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .anchor import anchor_function
+from .anchor import anchor_function, external_file_anchor
 from .operator import operator
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -31,19 +31,28 @@ def log(state: dict, error: float, path: Path = RUNLOG_FILE) -> None:
         )
 
 
-def step(state_path: Path = STATE_FILE, runlog_path: Path = RUNLOG_FILE) -> dict:
+def step(
+    state_path: Path = STATE_FILE,
+    runlog_path: Path = RUNLOG_FILE,
+    anchor=anchor_function,
+) -> dict:
     state = load_state(state_path)
-    error = anchor_function(state)
+    error = anchor(state)
     new_state = operator(state, error)
     save_state(new_state, state_path)
     log(new_state, error, runlog_path)
     return new_state
 
 
-def run(iterations: int, state_path: Path = STATE_FILE, runlog_path: Path = RUNLOG_FILE) -> dict:
+def run(
+    iterations: int,
+    state_path: Path = STATE_FILE,
+    runlog_path: Path = RUNLOG_FILE,
+    anchor=anchor_function,
+) -> dict:
     state = load_state(state_path)
     for _ in range(iterations):
-        error = anchor_function(state)
+        error = anchor(state)
         state = operator(state, error)
         save_state(state, state_path)
         log(state, error, runlog_path)
@@ -53,10 +62,22 @@ def run(iterations: int, state_path: Path = STATE_FILE, runlog_path: Path = RUNL
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run the Common Good Accelerator loop")
     parser.add_argument("--iterations", type=int, default=50, help="Number of update steps")
+    parser.add_argument(
+        "--anchor-file",
+        type=Path,
+        default=None,
+        help=(
+            "JSON file owned by an external process, e.g. {\"score\": 0.7}. "
+            "Without it the placeholder self-referential anchor is used."
+        ),
+    )
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    final_state = run(args.iterations)
+    anchor = (
+        external_file_anchor(args.anchor_file) if args.anchor_file else anchor_function
+    )
+    final_state = run(args.iterations, anchor=anchor)
     print(json.dumps(final_state, indent=2))
