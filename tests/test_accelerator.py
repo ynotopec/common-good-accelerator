@@ -10,8 +10,43 @@ from accelerator.operator import operator
 
 class AcceleratorTests(unittest.TestCase):
     def test_anchor_bounds_value(self):
-        self.assertEqual(anchor_function({"value": 1.5}), 0.0)
-        self.assertEqual(anchor_function({"value": -1}), 1.0)
+        self.assertAlmostEqual(anchor_function({"value": 0.3}), 0.7)
+        self.assertEqual(anchor_function({"value": 0}), 1.0)
+        self.assertEqual(anchor_function({"value": 1}), 0.0)
+        for bad in (1.5, -1, "0.3", True, None, float("nan")):
+            with self.subTest(value=bad):
+                with self.assertRaises(ValueError):
+                    anchor_function({"value": bad})
+
+    def test_operator_requires_valid_value(self):
+        with self.assertRaises(ValueError):
+            operator({"iteration": 0}, 0.5)
+        with self.assertRaises(ValueError):
+            operator({"value": 1.5, "iteration": 0}, 0.5)
+
+    def test_load_state_rejects_invalid_state(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "STATE.json"
+            for bad in (
+                {"iteration": 3},
+                {"value": "0.5", "iteration": 3},
+                {"value": 1.5, "iteration": 3},
+                {"value": True, "iteration": 3},
+                [1, 2],
+            ):
+                path.write_text(json.dumps(bad))
+                with self.subTest(state=bad):
+                    with self.assertRaises(ValueError):
+                        load_state(path)
+
+    def test_legacy_score_is_validated_during_migration(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "STATE.json"
+            path.write_text('{"iteration": 1, "score": 1.5}')
+            with self.assertRaises(ValueError):
+                load_state(path)
+            path.write_text('{"iteration": 1, "score": 0.5}')
+            self.assertEqual(load_state(path), {"value": 0.5, "iteration": 1})
 
     def test_operator_increments_iteration_and_improves_value(self):
         state = {"value": 0.2, "iteration": 0}
@@ -112,6 +147,16 @@ class OracleTests(unittest.TestCase):
         self.oracle.write_text('{"iteration": 2, "score": 0}')
         step(*self.args)
         self.assertIn("Iteration 2 | Error=1.0000", self.log.read_text())
+
+    def test_corrupt_state_without_value_never_commits(self):
+        # Regression: a state file missing "value" used to silently default
+        # to 0.0 in external mode (and raise a raw KeyError in demo mode).
+        self.state.write_text('{"iteration": 3}')
+        self.oracle.write_text('{"iteration": 3, "score": 0.5}')
+        with self.assertRaises(ValueError):
+            run(5, *self.args)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(json.loads(self.state.read_text()), {"iteration": 3})
 
 
 if __name__ == "__main__":

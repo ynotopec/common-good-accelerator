@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .anchor import MeasurementPending, anchor_function, external_file_anchor
-from .operator import operator
+from .operator import operator, require_value
 
 BASE_DIR = Path(__file__).resolve().parent
 STATE_FILE = BASE_DIR / "STATE.json"
@@ -19,10 +19,15 @@ def load_state(path: Path = STATE_FILE) -> dict:
     if not path.exists():
         return {"value": 0.2, "iteration": 0}
     state = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(state, dict):
+        raise ValueError("Expected a state JSON object")
     if "score" in state:
         state.setdefault("value", state.pop("score"))
     if type(state.get("iteration")) is not int or state["iteration"] < 0:
         raise ValueError("Invalid state iteration")
+    # Validate (and normalize to float) the persisted value; legacy "score"
+    # migrated above is checked by the same rule.
+    state["value"] = require_value(state)
     return state
 
 
