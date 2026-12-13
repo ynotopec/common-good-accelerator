@@ -56,6 +56,9 @@ atomic file replacement, then rerun the command.
 * Scores must be finite JSON numbers in [0, 1]. Only the oracle supplies a
   score. The operator adjusts `value`, which can saturate even if the error
   remains high. Each log line associates the error with the input iteration.
+* Persisted state is validated on load with the same number rules: a missing
+  or malformed `value` raises `ValueError` in both demo and external modes —
+  no silent default to 0. Corrupted state fails before anything is committed.
 * Use one runner and one oracle file per state history. Iteration numbers
   cannot detect a different history at the same iteration. Replace the
   oracle file after resetting or restoring state.
@@ -63,9 +66,11 @@ atomic file replacement, then rerun the command.
 ### Migration from PR #6
 
 Legacy state `score` is read as `value` and migrated on the next successful
-update. Update Python callers and CLI consumers to read `value`. Existing
-oracle files need an `iteration` field based on the state actually evaluated.
-Old log entries retain their original format.
+update; the migrated score is validated like any other state value, so an
+invalid legacy score fails loudly on load. Out-of-range state `value` is now
+rejected instead of clamped. Update Python callers and CLI consumers to read
+`value`. Existing oracle files need an `iteration` field based on the state
+actually evaluated. Old log entries retain their original format.
 
 Run tests:
 

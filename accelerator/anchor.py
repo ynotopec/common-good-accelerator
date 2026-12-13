@@ -3,15 +3,20 @@
 import json
 from pathlib import Path
 
+from .operator import require_value
+
 
 class MeasurementPending(Exception):
     """The oracle still reports a previous iteration."""
 
 
 def anchor_function(state: dict) -> float:
-    """Demo only. Derive error from the optimizer's own value."""
-    value = float(state["value"])
-    return 1.0 - min(1.0, max(0.0, value))
+    """Demo only. Derive error from the optimizer's own value.
+
+    Strict: a missing or out-of-range value raises ValueError instead of
+    being clamped, so corrupted state fails loudly in demo mode too.
+    """
+    return 1.0 - require_value(state)
 
 
 def external_file_anchor(path: Path):
