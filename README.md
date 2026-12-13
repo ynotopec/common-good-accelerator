@@ -8,16 +8,21 @@ This repository now includes a runnable reference implementation of the minimal 
 .
 ├── accelerator/
 │   ├── __init__.py
-│   ├── STATE.json
-│   ├── RUNLOG.md
 │   ├── anchor.py
 │   ├── operator.py
 │   └── main.py
 ├── tests/
 │   └── test_accelerator.py
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── .gitignore
 ├── project.md
 └── README.md
 ```
+
+`STATE.json` and `RUNLOG.md` are runtime artifacts generated inside
+`accelerator/` on every run; they are gitignored, not tracked.
 
 ## Quick start
 
@@ -25,6 +30,14 @@ Run the optimizer loop:
 
 ```bash
 python -m accelerator.main --iterations 20
+```
+
+Run with an external anchor — a JSON file owned by an external process
+(oracle, data, rules), as required by `project.md`:
+
+```bash
+echo '{"score": 0.7}' > /tmp/oracle.json
+python -m accelerator.main --iterations 20 --anchor-file /tmp/oracle.json
 ```
 
 Run tests:
@@ -48,9 +61,10 @@ python -m unittest discover -s tests -p 'test_*.py'
 
 # 2️⃣ Concrete implementation summary
 
-* `anchor_function(state)` computes the error as `1.0 - score` (bounded).
+* `anchor_function(state)` is a **placeholder** anchor: it computes the error as `1.0 - score` from the state's own score. Self-referential — it converges regardless of external reality. Scaffolding and tests only.
+* `external_file_anchor(path)` returns an anchor that reads the measured score from a JSON file owned by an external process (`{"score": <float>}`). Missing signal → fails loudly, no silent fallback to self-evaluation.
+* `run(iterations, anchor=...)` consumes an **injected** anchor function; the default is the placeholder.
 * `operator(state, error)` applies a proportional correction and increments iteration.
-* `run(iterations)` repeatedly applies the recursive update loop and persists each state.
 
 Formal recurrence:
 
