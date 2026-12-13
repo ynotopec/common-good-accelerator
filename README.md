@@ -13,6 +13,9 @@ This repository now includes a runnable reference implementation of the minimal 
 │   └── main.py
 ├── tests/
 │   └── test_accelerator.py
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── .gitignore
 ├── project.md
 └── README.md
