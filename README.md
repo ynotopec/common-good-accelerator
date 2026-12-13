@@ -8,16 +8,18 @@ This repository now includes a runnable reference implementation of the minimal 
 .
 ├── accelerator/
 │   ├── __init__.py
-│   ├── STATE.json
-│   ├── RUNLOG.md
 │   ├── anchor.py
 │   ├── operator.py
 │   └── main.py
 ├── tests/
 │   └── test_accelerator.py
+├── .gitignore
 ├── project.md
 └── README.md
 ```
+
+`STATE.json` and `RUNLOG.md` are runtime artifacts generated inside
+`accelerator/` on every run; they are gitignored, not tracked.
 
 ## Quick start
 
