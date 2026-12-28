@@ -40,6 +40,33 @@ Logical hierarchy is absolute:
 
 ---
 
+## 5. Measurement, decision and execution
+
+```text
+Observed outcome -> independent oracle -> {iteration, score}
+                                              |
+                        current? -- stale --> wait
+                           |     -- invalid, missing or future --> stop
+                          yes
+                           v
+                  error = 1 - score -> operator -> next value
+                                                       |
+                                         external executor (target)
+                                                       |
+                                               next outcome
+```
+
+**Implemented:** with `--anchor-file`, the runner reads the measurement,
+updates `STATE.json` and appends to `RUNLOG.md`. A rejected measurement
+must not advance either file. A rising `value` can coincide with a falling
+`score`. The demo without an oracle cannot establish improvement.
+
+**Target:** a separate executor may approve, bound or reject a proposal.
+Only the oracle evaluates the resulting outcome. Give the runner read-only
+access to measurements and no executor credentials. These are deployment
+requirements, not permissions enforced by the Python modules. An iteration
+match alone does not authenticate a measurement.
+
 ## Conclusion
 
 The minimal system is:
