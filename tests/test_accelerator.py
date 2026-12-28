@@ -63,6 +63,24 @@ class AcceleratorTests(unittest.TestCase):
             self.assertIn("Error=0.5000", runlog_path.read_text(encoding="utf-8"))
 
 
+    def test_save_state_is_atomic_and_leaves_no_temp_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "STATE.json"
+            save_state({"value": 0.5, "iteration": 1}, state_path)
+            self.assertEqual(json.loads(state_path.read_text()), {"value": 0.5, "iteration": 1})
+            self.assertEqual(list(Path(tmpdir).iterdir()), [state_path])
+
+    def test_failed_serialization_preserves_previous_state(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "STATE.json"
+            save_state({"value": 0.5, "iteration": 1}, state_path)
+            with self.assertRaises(TypeError):
+                save_state({"value": object(), "iteration": 2}, state_path)
+            # The previous state survives intact; no temp file is left behind.
+            self.assertEqual(json.loads(state_path.read_text()), {"value": 0.5, "iteration": 1})
+            self.assertEqual([p.name for p in Path(tmpdir).iterdir()], ["STATE.json"])
+
+
 class OracleTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
