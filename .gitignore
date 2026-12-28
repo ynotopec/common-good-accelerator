@@ -1,6 +1,7 @@
 # Runtime artifacts (generated on every run, not part of the source)
 accelerator/STATE.json
 accelerator/RUNLOG.md
+accelerator/STATE.json.tmp
 
 # Python
 __pycache__/
