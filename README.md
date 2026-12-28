@@ -11,6 +11,8 @@ This repository now includes a runnable reference implementation of the minimal 
 │   ├── anchor.py
 │   ├── operator.py
 │   └── main.py
+├── examples/
+│   └── compression.py
 ├── tests/
 │   └── test_accelerator.py
 ├── .github/
@@ -59,6 +61,19 @@ atomic file replacement, then rerun the command.
 * Use one runner and one oracle file per state history. Iteration numbers
   cannot detect a different history at the same iteration. Replace the
   oracle file after resetting or restoring state.
+
+### Reproducible example: lossless compression
+
+Run `python -m examples.compression` from the repository root. It compresses
+this README and `project.md` in memory, using temporary state and logs.
+The initial `value` selects gzip level 3, also the fixed control. After each
+of ten updates the example evaluates the new level (`1 + round(8 * value)`).
+The oracle checks exact decompression before scoring the fraction of bytes
+saved, floored at zero. Compare final bytes with the control, not with `value`.
+
+This is one local process, not a permission boundary. Results depend on the
+corpus and gzip implementation. More compression effort can increase size;
+this comparison does not establish superiority over a fixed higher level.
 
 ### Migration from PR #6
 
