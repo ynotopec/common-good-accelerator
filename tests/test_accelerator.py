@@ -127,6 +127,28 @@ class OracleTests(unittest.TestCase):
         self.assertAlmostEqual(result["value"], 0.26)
         self.assertNotIn("score", result)
 
+    def test_worse_measurement_overrides_rising_value(self):
+        for iteration, score in enumerate((0.8, 0.3)):
+            evidence = json.dumps({"iteration": iteration, "score": score}).encode()
+            self.oracle.write_bytes(evidence)
+            before = load_state(self.state)["value"]
+            step(*self.args)
+            self.assertEqual(self.oracle.read_bytes(), evidence)
+            persisted = json.loads(self.state.read_bytes())
+            self.assertNotIn("score", persisted)
+            self.assertAlmostEqual(persisted["value"], before + 0.1 * (1 - score))
+            self.assertIn(f"Iteration {iteration} | Error={1 - score:.4f}", self.log.read_text())
+
+    def test_lost_oracle_never_falls_back_to_demo(self):
+        self.oracle.write_text('{"iteration": 0, "score": 0.4}')
+        step(*self.args)
+        before = self.state.read_bytes(), self.log.read_bytes()
+        self.oracle.unlink()
+        with self.assertRaises(FileNotFoundError):
+            run(3, *self.args)
+        self.assertEqual(before, (self.state.read_bytes(), self.log.read_bytes()))
+        self.assertFalse(self.oracle.exists())
+
     def test_invalid_signal_never_commits(self):
         invalid = [{"iteration": 0, "score": x} for x in (
             True, False, None, "0.7", -0.1, 1.1, float("nan"), float("inf"),
