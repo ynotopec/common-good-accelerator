@@ -17,11 +17,12 @@ def measure(source, artifact):
 
 def main():
     source = b"\n".join(Path(name).read_bytes() for name in ("README.md", "project.md"))
-    control = gzip.compress(source, compresslevel=2, mtime=0)
-    measure(source, control)
-    print(f"source={len(source)} bytes, fixed level 2={len(control)} bytes")
     with TemporaryDirectory() as tmp:
         state, log, oracle = (Path(tmp) / name for name in ("state", "log", "oracle"))
+        initial_level = 1 + round(8 * load_state(state)["value"])
+        control = gzip.compress(source, compresslevel=initial_level, mtime=0)
+        measure(source, control)
+        print(f"source={len(source)} bytes, fixed level {initial_level}={len(control)} bytes")
         anchor = external_file_anchor(oracle)
         for iteration in range(11):
             value = load_state(state)["value"]

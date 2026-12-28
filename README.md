@@ -66,7 +66,7 @@ atomic file replacement, then rerun the command.
 
 Run `python -m examples.compression` from the repository root. It compresses
 this README and `project.md` in memory, using temporary state and logs.
-The initial `value` selects gzip level 2, also the fixed control. After each
+The initial `value` selects gzip level 3, also the fixed control. After each
 of ten updates the example evaluates the new level (`1 + round(8 * value)`).
 The oracle checks exact decompression before scoring the fraction of bytes
 saved, floored at zero. Compare final bytes with the control, not with `value`.
