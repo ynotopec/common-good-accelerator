@@ -27,7 +27,11 @@ def load_state(path: Path = STATE_FILE) -> dict:
 
 
 def save_state(state: dict, path: Path = STATE_FILE) -> None:
-    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    # Write to a temporary file in the same directory, then atomically
+    # replace the target so a crash mid-write cannot corrupt STATE.json.
+    tmp_path = path.with_name(path.name + ".tmp")
+    tmp_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    tmp_path.replace(path)
 
 
 def log(state: dict, error: float, result: dict, path: Path = RUNLOG_FILE) -> None:

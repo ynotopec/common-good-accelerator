@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from accelerator.anchor import MeasurementPending, anchor_function, external_file_anchor
 from accelerator.main import load_state, run, save_state, step
@@ -61,6 +62,45 @@ class AcceleratorTests(unittest.TestCase):
             save_state({"value": 0.0, "iteration": 0}, state_path)
             run(3, state_path=state_path, runlog_path=runlog_path, anchor=lambda state: 0.5)
             self.assertIn("Error=0.5000", runlog_path.read_text(encoding="utf-8"))
+
+
+    def test_save_state_is_atomic_and_leaves_no_temp_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "STATE.json"
+            save_state({"value": 0.5, "iteration": 1}, state_path)
+            self.assertEqual(json.loads(state_path.read_text()), {"value": 0.5, "iteration": 1})
+            self.assertEqual(list(Path(tmpdir).iterdir()), [state_path])
+
+    def test_failed_serialization_preserves_previous_state(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "STATE.json"
+            save_state({"value": 0.5, "iteration": 1}, state_path)
+            with self.assertRaises(TypeError):
+                save_state({"value": object(), "iteration": 2}, state_path)
+            # The previous state survives intact; no temp file is left behind.
+            self.assertEqual(json.loads(state_path.read_text()), {"value": 0.5, "iteration": 1})
+            self.assertEqual([p.name for p in Path(tmpdir).iterdir()], ["STATE.json"])
+
+    def test_mid_write_failure_preserves_state(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "STATE.json"
+            save_state({"value": 0.5, "iteration": 1}, state_path)
+            before = state_path.read_bytes()
+
+            def partial_write(self, data, **kwargs):
+                # Simulate a crash mid-write: half the bytes land, then failure.
+                with open(self, "w", encoding=kwargs.get("encoding", "utf-8")) as handle:
+                    handle.write(str(data)[: len(str(data)) // 2])
+                raise OSError("simulated mid-write failure")
+
+            with mock.patch.object(Path, "write_text", partial_write):
+                with self.assertRaises(OSError):
+                    save_state({"value": 0.9, "iteration": 2}, state_path)
+
+            # The failed write hit the temp file; STATE.json is untouched and
+            # still loads. A direct-write implementation would corrupt it here.
+            self.assertEqual(state_path.read_bytes(), before)
+            self.assertEqual(load_state(state_path)["iteration"], 1)
 
 
 class OracleTests(unittest.TestCase):
